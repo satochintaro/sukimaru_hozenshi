@@ -33,3 +33,8 @@
 #developer-self-check th,#developer-self-check td{padding:8px 4px;border-bottom:1px solid #e1e6df;text-align:left}
 #developer-self-check .dsc-pages{display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:12px}
 .workspace-nav button[data-workspace=selfcheck]{white-space:normal}
+
+#developer-self-check .dsc-compare{table-layout:fixed;margin:8px 0}
+#developer-self-check .dsc-compare th,#developer-self-check .dsc-compare td{font-size:12px;vertical-align:top;overflow-wrap:anywhere;font-weight:400}
+#developer-self-check .dsc-compare thead th{font-weight:700}
+@media(max-width:600px){#developer-self-check .dsc-scores{grid-template-columns:1fr}}
