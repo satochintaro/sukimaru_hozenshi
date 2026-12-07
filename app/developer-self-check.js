@@ -2,7 +2,7 @@
 (() => {
  if(document.getElementById('developer-self-check')||!document.querySelector('.manager-pad'))return;
  const host=document.createElement('div');host.id='developer-self-check';host.className='workspace-hidden';
- host.innerHTML='<div class="dsc-head"><div><h2>2026年度 自己採点</h2><p>自己採点と、2026年10月25日11:45より前の保存履歴を比較します。試験前の正答率は繰り返しを含む累計演習値です。学習時間はアプリ計測分のみです。</p></div><button type="button" data-refresh>更新</button></div><p data-status role="status"></p><div class="dsc-controls"><label>級<select data-grade><option value="2">2級</option><option value="1">1級</option></select></label><label>拠点<select data-site><option value="">全拠点</option></select></label><label class="dsc-search">名前・No.<input data-query type="search" placeholder="名前・プレイヤーNo." maxlength="80"></label></div><div class="dsc-counts" data-counts></div><p class="dsc-note" data-key-note></p><div data-list></div><div class="dsc-pages"><button type="button" data-prev>前へ</button><span data-page></span><button type="button" data-next>次へ</button></div>';
+ host.innerHTML='<div class="dsc-head"><div><h2>2026年度 自己採点</h2><p>自己採点または本試験得点（申告）と、2026年10月25日11:45より前の保存履歴を比較します。試験前の正答率は繰り返しを含む累計演習値です。学習時間はアプリ計測分のみです。</p></div><button type="button" data-refresh>更新</button></div><p data-status role="status"></p><div class="dsc-controls"><label>級<select data-grade><option value="2">2級</option><option value="1">1級</option></select></label><label>拠点<select data-site><option value="">全拠点</option></select></label><label class="dsc-search">名前・No.<input data-query type="search" placeholder="名前・プレイヤーNo." maxlength="80"></label></div><div class="dsc-counts" data-counts></div><p class="dsc-note" data-key-note></p><div data-list></div><div class="dsc-pages"><button type="button" data-prev>前へ</button><span data-page></span><button type="button" data-next>次へ</button></div>';
  document.querySelector('.manager-pad').append(host);
  const $=s=>host.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let data=[],keys=null,page=0,loading=false,selected=false,generation=0,controller=null;
@@ -12,7 +12,12 @@
  function counts(answers){const values=Object.values(answers||{});return {entered:values.length,unknown:values.filter(v=>v==='?'||v==='？').length};}
  function duration(v){if(v===null||v===undefined||!Number.isFinite(Number(v))||Number(v)<0)return '記録なし';const minutes=Math.floor(Number(v)/60);return Math.floor(minutes/60)+'時間'+minutes%60+'分';}
  function prior(row,kind){const p=row.preExamStudy?.[kind];if(!p)return null;const total=Number(p.total),correct=Number(p.correct);if(!Number.isFinite(total)||!Number.isFinite(correct)||total<0||correct<0||correct>total)return null;return {...p,total,correct,rate:total>0?100*correct/total:null};}
- function metric(row,kind){const c=counts(row[kind]),r=result(row,kind),p=prior(row,kind),label=kind==='academic'?'学科':'実技（選択A）',rate=v=>v===null||v===undefined?'—':v.toFixed(1)+'%',difference=r&&r.answered===r.total&&p?.rate!==null&&p?.rate!==undefined?r.rate-p.rate:null;
+ function reportedMetric(row,kind){
+  const p=prior(row,kind),score=row.examScores[kind],label=kind==='academic'?'学科':'実技';
+  const rows=[['本試験得点',score+' / 100点'],['試験前の正答率',p?.rate!=null?p.rate.toFixed(1)+'%':'記録なし'],['試験前の正答数 / 回答数',p?p.correct+' / '+p.total+'問':'記録なし'],['試験前の学習時間',p?.timeMeasured?duration(p.seconds):'未計測']];
+  return '<div><b>'+label+'</b><table class="dsc-compare"><tbody>'+rows.map(([k,v])=>'<tr><th>'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</tbody></table></div>';
+ }
+ function metric(row,kind){if(row.examScores)return reportedMetric(row,kind);const c=counts(row[kind]),r=result(row,kind),p=prior(row,kind),label=kind==='academic'?'学科':'実技（選択A）',rate=v=>v===null||v===undefined?'—':v.toFixed(1)+'%',difference=r&&r.answered===r.total&&p?.rate!==null&&p?.rate!==undefined?r.rate-p.rate:null;
   const rows=[['正答率',r?rate(r.rate):'—',p?rate(p.rate):'記録なし'],['正答数',r?r.correct+'問':'—',p?p.correct+'問':'記録なし'],['回答数',r?r.answered+' / '+r.total+'問':c.entered+'問',p?p.total+'問':'記録なし'],['学習時間','—',p&&p.timeMeasured===true?duration(p.seconds):'未計測']];
   return '<div><b>'+label+'</b><table class="dsc-compare"><thead><tr><th>項目</th><th>自己採点</th><th>試験前</th></tr></thead><tbody>'+rows.map(values=>'<tr>'+values.map((v,i)=>'<'+(i?'td':'th')+'>'+esc(v)+'</'+(i?'td':'th')+'>').join('')+'</tr>').join('')+'</tbody></table><small>'+(r&&r.answered<r.total?'未回答・不明 '+(r.total-r.answered)+'問。比較は入力完了後に確認してください。':difference===null?'正答率差は比較できません。':'試験前との差 '+(difference>=0?'+':'')+difference.toFixed(1)+'ポイント')+'</small>'+(p?'<small>試験前履歴 '+esc(date(p.capturedAt))+'</small>':'<small>同じ登録番号の試験前履歴なし</small>')+'</div>';
  }
@@ -22,13 +27,14 @@
   const list=data.filter(r=>r.name!=='佐藤翔太郎'&&String(r.grade)===grade&&(!site||r.site===site)&&(!query||(r.name+' '+r.playerNo+' '+r.site).toLocaleLowerCase().includes(query)));
   const totalPages=Math.max(1,Math.ceil(list.length/8));page=Math.min(page,totalPages-1);
   const ac=list.filter(r=>counts(r.academic).entered>0).length,pr=list.filter(r=>counts(r.practical).entered>0).length;
-  $('[data-counts]').innerHTML=[['保存済み',list.length+'人'],['学科入力あり',ac+'人'],['実技入力あり',pr+'人']].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('');
+  $('[data-counts]').innerHTML=[['自己採点',list.filter(r=>!r.examScores).length+'人'],['本試験得点のみ',list.filter(r=>r.examScores).length+'人'],['学科入力あり',ac+'人'],['実技入力あり',pr+'人']].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('');
   const provisional=keys?.grades?.[grade]?.answerStatus!=='official';
   $('[data-key-note]').textContent=keys?(provisional?'暫定解答での照合です。正解数は公式の得点・合否ではありません。':'登録された公式解答での照合です。正解数は得点・正式な合否とは異なります。'):'正解データを取得できないため、入力状況のみ表示しています。';
   const target=$('[data-list]');target.replaceChildren();
   for(const row of list.slice(page*8,page*8+8)){
    const card=document.createElement('article');card.className='dsc-person';
    card.innerHTML='<header><b>'+esc(row.name)+'</b><small>'+esc(row.site||'拠点未設定')+' · '+esc(row.playerNo)+'</small></header><div class="dsc-scores">'+metric(row,'academic')+metric(row,'practical')+'</div><small>保存 '+esc(date(row.updatedAt))+'</small><details><summary>各問の回答を確認</summary><div class="dsc-detail-tabs"><button type="button" data-kind="academic" aria-pressed="true">学科</button><button type="button" data-kind="practical" aria-pressed="false">実技</button></div><div data-answers></div></details>';
+   if(row.examScores){card.querySelector('details').remove();card.querySelector('header b').append('（本試験得点・申告）');target.append(card);continue;}
    const details=card.querySelector('details');let kind='academic';
    details.addEventListener('toggle',()=>{if(details.open)card.querySelector('[data-answers]').innerHTML=answerDetails(row,kind);});
    card.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{kind=b.dataset.kind;card.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));card.querySelector('[data-answers]').innerHTML=answerDetails(row,kind);});target.append(card);
@@ -41,7 +47,7 @@
   const timeout=setTimeout(()=>controller?.abort(),15000);$('[data-refresh]').disabled=true;$('[data-status]').textContent='取得中…';
   try{
    if(!(await ensureSession()))throw Error('login');if(!current())return;
-   const response=await fetch(CLOUD.url+'/rest/v1/rpc/skimaru_developer_self_check_rows',{method:'POST',headers:authHeaders(session.access_token),body:'{}',cache:'no-store',signal:controller.signal});
+   const response=await fetch(CLOUD.url+'/rest/v1/rpc/skimaru_developer_exam_result_rows',{method:'POST',headers:authHeaders(session.access_token),body:'{}',cache:'no-store',signal:controller.signal});
    const payload=await response.json();if(!response.ok||!Array.isArray(payload))throw Error(response.status===401||response.status===403?'login':'fetch');
    let nextKeys=null;try{const r=await fetch('./self-check-2026.json?t='+Date.now(),{cache:'no-store',signal:controller.signal});if(r.ok)nextKeys=await r.json();}catch{}
    if(!current())return;data=payload;keys=nextKeys;const site=$('[data-site]').value;
